@@ -1,0 +1,32 @@
+# Backup files
+backups/*.json
+backups/*.zip
+
+# Logs and outputs
+*.log
+*.csv
+*-failed-items-*.csv
+
+# PowerShell temporary files
+*.ps1~
+*.swp
+
+# OS files
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# IDE files
+.vscode/
+.idea/
+*.suo
+*.user
+
+# Sensitive data
+*.env
+secrets.json
+credentials.json
+
+# Test outputs
+test-results/
+temp/
