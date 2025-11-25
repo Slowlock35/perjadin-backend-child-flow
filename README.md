@@ -2,7 +2,7 @@
 
 **Project**: Backend HTTP Flow untuk Power Automate Perjadin  
 **Created**: November 25, 2025  
-**Status**: Step 1 - Scaffolding Complete  
+**Status**: ✅ PRODUCTION - Batch Processing Active  
 
 ---
 
@@ -13,85 +13,113 @@ perjadin-backend-project/
 │
 ├── docs/
 │   └── flows/
-│       └── perjadin-backend-http-flow-design.md  # Architecture & design doc
+│       ├── perjadin-backend-http-flow-design.md     # Architecture & design doc
+│       ├── perjadin-dn-rb-identification.md         # DN/RB file identification logic
+│       └── perjadin-pnp-validation-run.md           # PnP validation documentation
 │
 ├── tools/
 │   └── pnp/
-│       └── Perjadin-ReprocessPending-Backend.ps1  # Batch processing script
+│       ├── Test-OneItem-JSON-Reconstruction.ps1     # Single item JSON processor
+│       ├── Batch-Process-Ready_For_sign_Items.ps1   # Batch processor (PRODUCTION)
+│       ├── Test-ViewCAMLQuery.ps1                   # View query validator
+│       └── Test-FilteredItemCount.ps1               # Item count checker
 │
-├── backups/                                        # TODO: Create this folder
-│   └── [original-child-flow-export.json]          # Will contain flow backup
-│
-└── README.md                                       # This file
+├── VALIDATION-CHECKLIST.md                          # Validation checklist
+└── README.md                                         # This file
 ```
 
 ---
 
 ## 🎯 Quick Start
 
-### Step 1: Validation (CURRENT)
+### ✅ Production Batch Processing
 
-**Before proceeding to Step 2, validate these TODOs:**
-
-#### 1️⃣ Verify SharePoint Field Internal Names
+**Process items with `Status_Sign_Pelaku_Perjadin = "Ready_For_sign"`**
 
 ```powershell
-# Connect to SharePoint
-Connect-PnPOnline -Url "https://minaesaarsip.sharepoint.com/sites/spt/" -Interactive
+cd "c:\Users\Asus\perjadin-backend-project\tools\pnp"
 
-# Get all field internal names
-Get-PnPField -List "Pengajuan_SPP_Perjadin_2025" | 
-    Select-Object InternalName, Title, TypeAsString | 
-    Format-Table -AutoSize
+# Run batch process for all pending items
+.\Batch-Process-Ready_For_sign_Items.ps1
 
-# Export to file for reference
-Get-PnPField -List "Pengajuan_SPP_Perjadin_2025" | 
-    Select-Object InternalName, Title, TypeAsString | 
-    Export-Csv -Path ".\field-mapping.csv" -NoTypeInformation
+# Or process specific items
+.\Batch-Process-Ready_For_sign_Items.ps1 -ItemIds 1266,1348,1195
 ```
 
-**Fields to confirm:**
-- ✅ `Uraian_Belanja` (for Sub_Belanja)
-- ✅ `Email_Pelaku_Perjadin`
-- ✅ `No_SPT`
-- ⚠️ `File_Name_DN`, `Link_DN`, `File_Identifier_DN`
-- ⚠️ `File_Name_RB`, `Link_RB`, `File_Identifier_RB`
-- ⚠️ `Attachment_Identifier_DN`, `Attachment_Identifier_RB`
-- ⚠️ `Nilai_perhitungan_SPP`
-- ⚠️ **Status field** (for filtering pending items)
+**Configuration:**
+- Batch Size: 10 items
+- Delay between items: 0 seconds (fast processing)
+- Delay between batches: 10 seconds (throttle control)
+- HTTP timeout: 2 seconds (flow triggers immediately)
+- Max retries: 3 attempts per item
 
-#### 2️⃣ Identify Pending Items Status Value
-
-```powershell
-# Check unique status values
-$items = Get-PnPListItem -List "Pengajuan_SPP_Perjadin_2025"
-$items | Select-Object -ExpandProperty FieldValues | 
-    Select-Object -ExpandProperty Status -Unique
-```
-
-Update `$StatusValueFilter` in script if not "Pending".
-
-#### 3️⃣ Export Original Child Flow
-
-1. Go to [Power Automate Portal](https://make.powerautomate.com)
-2. Open your Solution containing the child flow
-3. Find the child flow (with "Manually trigger a flow" trigger)
-4. Click **Export** → **Package (.zip)**
-5. Extract and save `workflow.json` to `backups/` folder
-6. **Rename** flow in Power Automate to: `[BACKUP] Original Child Flow - DO NOT USE`
+**Estimasi waktu:** ~5-7 menit untuk ~140 items
 
 ---
 
-## 🚀 Step 2: Create Backend HTTP Flow (NEXT)
+## 🔧 Technical Implementation
 
-### Manual Steps in Power Automate
+### Flow Integration
+- **Flow HTTP URL**: Configured in `Test-OneItem-JSON-Reconstruction.ps1`
+- **Trigger**: "When an HTTP request is received"
+- **Schema**: Simplified to 3 fields (number, email, text)
+- **Authentication**: URL contains embedded signature (no separate token needed)
 
-1. **Create new flow** in same Solution
-2. **Name**: `Perjadin Backend - HTTP Triggered`
-3. **Trigger**: Select "When a HTTP request is received"
-4. **Paste JSON Schema** from design doc:
-   - Open `docs/flows/perjadin-backend-http-flow-design.md`
-   - Copy schema from "HTTP Request JSON Schema" section
+### SharePoint View Query
+- **View**: Beckend_Request_Sign
+- **View ID**: `6ff69df7-181a-4c8f-a2d8-7bde4a9ef4be`
+- **Filter**: `Status_Sign_Pelaku_Perjadin = "Ready_For_sign"`
+- **CAML Query**: Extracted and applied via PnP PowerShell
+
+### Key Fields Validated
+- ✅ `Uraian_Belanja` → Sub_Belanja
+- ✅ `Email_Pelaku_Perjadin`
+- ✅ `No_SPT`
+- ✅ `Link_DN`, `Link_RB` (OneDrive sharing links)
+- ✅ File metadata resolved from sharing links
+- ✅ Attachment identifiers (DN/RB) extracted
+- ✅ `Nilai_perhitungan_SPP`
+
+---
+
+## 📊 Monitoring & Logs
+
+### Terminal Output
+Batch script provides real-time progress:
+```
+🔄 BATCH 1/14 - Processing 10 items
+[5/138 - 3.6%] 🚀 Processing Item 1234... ✅
+⏸️ Batch 1 complete. Cooling down for 10 sec...
+```
+
+### Log Files
+- Daily log: `batch-process-YYYYMMDD.log`
+- Failed items: `failed-items-YYYYMMDD.csv` (if any)
+
+### Flow Monitoring
+Monitor triggered flows in Power Automate portal:
+- Navigate to: https://make.powerautomate.com
+- Select flow: Backend flow
+- View run history for approval queue
+
+---
+
+## 🔍 Testing & Validation
+
+### Single Item Test
+```powershell
+# Test with one item
+.\Test-OneItem-JSON-Reconstruction.ps1 -ItemId 1266 -InvokeFlow
+```
+
+### View Item Count
+```powershell
+# Verify filtered item count
+.\Test-ViewCAMLQuery.ps1
+```
+
+### Field Validation
+See `VALIDATION-CHECKLIST.md` for complete validation steps.
    - Paste into "Request Body JSON Schema" field
 5. **Copy actions** from original child flow:
    - Parse JSON_input_for_Sign
